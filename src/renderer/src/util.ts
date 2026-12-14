@@ -13,6 +13,7 @@ import { appName } from '../../main/common';
 import type { EnableImportChapters, Html5ifyMode } from '../../common/types';
 import { UserFacingError } from '../errors';
 import type { FFprobeFormat } from '../../common/ffprobe';
+import mainApi from './mainApi';
 
 const { dirname, parse: parsePath, join, extname, isAbsolute, resolve, basename } = window.require('path');
 const { stat, lstat, readdir, utimes, unlink, open, access, constants: { R_OK, W_OK } } = window.require('fs/promises');
@@ -58,6 +59,25 @@ export function getOutPath({ customOutDir, filePath, fileName }: { customOutDir?
 }
 
 export const getDownloadMediaOutPath = (customOutDir: string, fileName: string) => join(customOutDir, fileName);
+
+export function getNumberedFileName(fileName: string, n: number) {
+  const { name, ext } = parsePath(fileName);
+  return `${name}(${n})${ext}`;
+}
+
+// 輸出檔已存在時，改成 檔名(1).ext、檔名(2).ext … 避免覆蓋
+export async function findAvailablePath(path: string) {
+  const { dir, name, ext } = parsePath(path);
+  let candidate = path;
+
+  for (let n = 1; n <= 1000; n += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    if (!(await mainApi.pathExists(candidate))) return candidate;
+    candidate = join(dir, `${name}(${n})${ext}`);
+  }
+
+  throw new UserFacingError(i18n.t('Too many existing output files'));
+}
 
 export const getSuffixedFileName = (filePath: string | undefined, nameSuffix: string) => `${getFileBaseName(filePath)}-${nameSuffix}`;
 

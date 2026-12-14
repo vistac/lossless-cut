@@ -68,7 +68,7 @@ import { shouldCopyStreamByDefault, getAudioStreams, getRealVideoStreams, isAudi
 import { exportEdlFile, readEdlFile, loadLlcProject, askForEdlImport } from './edlStore';
 import { formatYouTube, getFrameCountRaw, formatTsvHuman } from './edlFormats';
 import {
-  getOutPath, getOutDir,
+  getOutPath, getOutDir, findAvailablePath,
   isStoreBuild, dragPreventer,
   havePermissionToReadFile, resolvePathIfNeeded, getPathReadAccessError, findExistingHtml5FriendlyFile,
   isOutOfSpaceError, readFileSize, readFileSizes, checkFileSizes, setDocumentTitle, readVideoTs, readDirRecursively, getImportProjectType,
@@ -126,6 +126,13 @@ const { hasDisabledNetworking, pathToFileURL, lossyMode } = window.require('@ele
 const hevcPlaybackSupportedPromise = doesPlayerSupportHevcPlayback();
 // eslint-disable-next-line unicorn/prefer-top-level-await
 hevcPlaybackSupportedPromise.catch((err) => console.error(err));
+
+// 覆蓋設定關閉時，輸出檔撞名改成 檔名(1).ext、檔名(2).ext …
+async function findAvailableOutPath({ customOutDir, filePath, fileName }: { customOutDir?: string | undefined, filePath: string, fileName: string }) {
+  const outPath = getOutPath({ customOutDir, filePath, fileName });
+  invariant(outPath != null);
+  return findAvailablePath(outPath);
+}
 
 function App() {
   const { t } = useTranslation();
@@ -1121,6 +1128,10 @@ function App() {
         const [fileName] = fileNames;
         invariant(fileName != null);
         mergedOutFilePath = getOutPath({ customOutDir, filePath, fileName });
+        // 覆蓋設定關閉時，撞名改成 檔名(N).ext
+        if (!enableOverwriteOutput && mergedOutFilePath != null) {
+          mergedOutFilePath = await findAvailableOutPath({ customOutDir, filePath, fileName });
+        }
 
         await concatCutSegments({
           customOutDir,
@@ -1919,6 +1930,7 @@ function App() {
   const fsLeftBarTimeout = useRef<number>();
   const fsRightBarTimeout = useRef<number>();
   const fullscreenExitTimeout = useRef<number>();
+  const bottomAreaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Electron 不會在元素全螢幕時派發 fullscreenchange，改用輪詢
@@ -1937,7 +1949,7 @@ function App() {
       setFsRightBar(false);
       setShowFullscreenExit(false);
       if (isFs) {
-        fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 3000);
+        fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 1000);
       }
     };
     const interval = window.setInterval(sync, 400);
@@ -1949,30 +1961,53 @@ function App() {
   const onAppMouseMove = useCallback((e: ReactMouseEvent) => {
     if (!isFullscreenVideo) return;
 
-    setShowFullscreenBottom(true);
-    clearTimeout(fullscreenHideTimeout.current);
-    fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 3000);
+    const x = e.clientX;
+    const y = e.clientY;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const bottomTop = bottomAreaRef.current?.getBoundingClientRect().top ?? h;
 
-    // 只有畫面上半部才觸發左右側欄，避免點時間軸/控制列時誤觸
-    if (e.clientY > window.innerHeight / 2) {
-      clearTimeout(fullscreenExitTimeout.current);
-      fullscreenExitTimeout.current = window.setTimeout(() => setShowFullscreenExit(false), 2000);
-      return;
-    }
-
-    // 上方邊緣顯示「離開全螢幕」按鈕
+    // 上：離開全螢幕按鈕
     clearTimeout(fullscreenExitTimeout.current);
-    if (e.clientY <= 40) setShowFullscreenExit(true);
-    else fullscreenExitTimeout.current = window.setTimeout(() => setShowFullscreenExit(false), 2000);
+    if (y <= 40) setShowFullscreenExit(true);
+    else fullscreenExitTimeout.current = window.setTimeout(() => setShowFullscreenExit(false), 1000);
 
+    // 下：時間軸與控制列
+    clearTimeout(fullscreenHideTimeout.current);
+    if (y >= bottomTop) setShowFullscreenBottom(true);
+    else fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 1000);
+
+    // 左：批次清單（上半部邊緣觸發，或游標停在已展開的面板上）
     clearTimeout(fsLeftBarTimeout.current);
-    if (e.clientX < leftBarWidth + 20) setFsLeftBar(true);
-    else fsLeftBarTimeout.current = window.setTimeout(() => setFsLeftBar(false), 3000);
+    if ((y < h / 2 && x < leftBarWidth + 20) || (fsLeftBar && x <= leftBarWidth)) setFsLeftBar(true);
+    else fsLeftBarTimeout.current = window.setTimeout(() => setFsLeftBar(false), 1000);
 
+    // 右：片段清單
     clearTimeout(fsRightBarTimeout.current);
-    if (e.clientX > window.innerWidth - rightBarWidth - 20) setFsRightBar(true);
-    else fsRightBarTimeout.current = window.setTimeout(() => setFsRightBar(false), 3000);
-  }, [isFullscreenVideo]);
+    if ((y < h / 2 && x > w - rightBarWidth - 20) || (fsRightBar && x >= w - rightBarWidth)) setFsRightBar(true);
+    else fsRightBarTimeout.current = window.setTimeout(() => setFsRightBar(false), 1000);
+  }, [isFullscreenVideo, fsLeftBar, fsRightBar]);
+
+  // 滑鼠停在底欄或離開全螢幕按鈕上時，保持顯示
+  const onControlsEnter = useCallback(() => {
+    clearTimeout(fullscreenHideTimeout.current);
+    setShowFullscreenBottom(true);
+  }, []);
+
+  const onControlsLeave = useCallback(() => {
+    clearTimeout(fullscreenHideTimeout.current);
+    fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 1000);
+  }, []);
+
+  const onExitButtonEnter = useCallback(() => {
+    clearTimeout(fullscreenExitTimeout.current);
+    setShowFullscreenExit(true);
+  }, []);
+
+  const onExitButtonLeave = useCallback(() => {
+    clearTimeout(fullscreenExitTimeout.current);
+    fullscreenExitTimeout.current = window.setTimeout(() => setShowFullscreenExit(false), 1000);
+  }, []);
 
   const onEditSegmentTags = useCallback((index: number) => {
     setEditingSegmentTagsSegmentIndex(index);
@@ -2486,7 +2521,11 @@ function App() {
           <UserSettingsContext.Provider value={userSettingsContext}>
             <div className={rootClass} style={rootStyle} id="app-root" onMouseMove={onAppMouseMove}>
               {isFullscreenVideo && showFullscreenExit && (
-                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 30, pointerEvents: 'none' }}>
+                <div
+                  style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 30, pointerEvents: 'none' }}
+                  onMouseEnter={onExitButtonEnter}
+                  onMouseLeave={onExitButtonLeave}
+                >
                   <div
                     role="button"
                     onClick={toggleFullscreenVideo}
@@ -2661,7 +2700,10 @@ function App() {
               </div>
 
               <div
+                ref={bottomAreaRef}
                 className="no-user-select"
+                onMouseEnter={onControlsEnter}
+                onMouseLeave={onControlsLeave}
                 style={{
                   ...bottomStyle,
                   ...(isFullscreenVideo && {

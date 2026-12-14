@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactEventHandler, FocusEventHandler, DragEventHandler, MouseEvent as ReactMouseEvent } from 'react';
 import { memo, useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { FaRegTimesCircle } from 'react-icons/fa';
+import { FaCompress, FaRegTimesCircle } from 'react-icons/fa';
 import { MdRotate90DegreesCcw } from 'react-icons/md';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import i18n from 'i18next';
@@ -1914,9 +1914,11 @@ function App() {
   const [showFullscreenBottom, setShowFullscreenBottom] = useState(true);
   const [fsLeftBar, setFsLeftBar] = useState(false);
   const [fsRightBar, setFsRightBar] = useState(false);
+  const [showFullscreenExit, setShowFullscreenExit] = useState(false);
   const fullscreenHideTimeout = useRef<number>();
   const fsLeftBarTimeout = useRef<number>();
   const fsRightBarTimeout = useRef<number>();
+  const fullscreenExitTimeout = useRef<number>();
 
   useEffect(() => {
     // Electron 不會在元素全螢幕時派發 fullscreenchange，改用輪詢
@@ -1929,9 +1931,11 @@ function App() {
       clearTimeout(fullscreenHideTimeout.current);
       clearTimeout(fsLeftBarTimeout.current);
       clearTimeout(fsRightBarTimeout.current);
+      clearTimeout(fullscreenExitTimeout.current);
       setShowFullscreenBottom(true);
       setFsLeftBar(false);
       setFsRightBar(false);
+      setShowFullscreenExit(false);
       if (isFs) {
         fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 3000);
       }
@@ -1948,6 +1952,18 @@ function App() {
     setShowFullscreenBottom(true);
     clearTimeout(fullscreenHideTimeout.current);
     fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 3000);
+
+    // 只有畫面上半部才觸發左右側欄，避免點時間軸/控制列時誤觸
+    if (e.clientY > window.innerHeight / 2) {
+      clearTimeout(fullscreenExitTimeout.current);
+      fullscreenExitTimeout.current = window.setTimeout(() => setShowFullscreenExit(false), 2000);
+      return;
+    }
+
+    // 上方邊緣顯示「離開全螢幕」按鈕
+    clearTimeout(fullscreenExitTimeout.current);
+    if (e.clientY <= 40) setShowFullscreenExit(true);
+    else fullscreenExitTimeout.current = window.setTimeout(() => setShowFullscreenExit(false), 2000);
 
     clearTimeout(fsLeftBarTimeout.current);
     if (e.clientX < leftBarWidth + 20) setFsLeftBar(true);
@@ -2469,6 +2485,19 @@ function App() {
         <SegColorsContext.Provider value={segColorsContext}>
           <UserSettingsContext.Provider value={userSettingsContext}>
             <div className={rootClass} style={rootStyle} id="app-root" onMouseMove={onAppMouseMove}>
+              {isFullscreenVideo && showFullscreenExit && (
+                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 30, pointerEvents: 'none' }}>
+                  <div
+                    role="button"
+                    onClick={toggleFullscreenVideo}
+                    title={t('Toggle Full Screen')}
+                    style={{ pointerEvents: 'auto', marginTop: '.4em', padding: '.3em .8em', borderRadius: '1em', background: 'rgba(0,0,0,.6)', color: 'white', display: 'flex', alignItems: 'center', gap: '.4em', fontSize: '.85em' }}
+                  >
+                    <FaCompress size={14} />
+                    {t('Toggle Full Screen')}
+                  </div>
+                </div>
+              )}
               {!isFullscreenVideo && (
                 <TopMenu
                   filePath={filePath}

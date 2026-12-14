@@ -34,8 +34,6 @@ const { clipboard } = window.require('electron');
 
 const zoomOptions = Array.from({ length: 13 }).fill(undefined).map((_unused, z) => 2 ** z);
 
-const leftRightWidth = 100;
-
 // eslint-disable-next-line react/display-name
 const InvertCutModeButton = memo(({ invertCutSegments, setInvertCutSegments }: { invertCutSegments: boolean, setInvertCutSegments: Dispatch<SetStateAction<boolean>> }) => {
   const { t } = useTranslation();
@@ -405,56 +403,105 @@ function BottomBar({
   const currentCutSegOrDefault = useMemo(() => currentCutSeg ?? { segColorIndex: 0 }, [currentCutSeg]);
 
   return (
-    <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', opacity: isFileOpened ? 1 : 0.5 }}>
-        <div style={{ display: 'flex', alignItems: 'center', flexBasis: leftRightWidth }}>
-          {!simpleMode && (
-            <>
-              {hasAudio && (
-                <GiSoundWaves
-                  style={{ fontSize: '1.6em', padding: '0 .1em', color: waveformMode != null ? primaryTextColor : undefined }}
-                  role="button"
-                  title={t('Show waveform')}
-                  onClick={() => toggleWaveformMode()}
-                />
-              )}
-              {hasVideo && (
-                <>
-                  <FaImages
-                    style={{ fontSize: '1.1em', padding: '0 .2em', color: showThumbnails ? primaryTextColor : undefined }}
-                    role="button"
-                    title={t('Show thumbnails')}
-                    onClick={toggleShowThumbnails}
-                  />
+    <div className="no-user-select" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: '.3em', rowGap: '.2em', opacity: isFileOpened ? 1 : 0.5 }}>
+      {/* A1 */}
+      <div style={{ display: 'flex', alignItems: 'center' }}>
+        {!simpleMode && (
+        <>
+          {hasAudio && (
+          <GiSoundWaves
+            style={{ display: 'none', fontSize: '1.6em', padding: '0 .1em', color: waveformMode != null ? primaryTextColor : undefined }}
+            role="button"
+            title={t('Show waveform')}
+            onClick={() => toggleWaveformMode()}
+          />
+          )}
+          {hasVideo && (
+          <>
+            <FaImages
+              style={{ fontSize: '1.1em', padding: '0 .2em', color: showThumbnails ? primaryTextColor : undefined }}
+              role="button"
+              title={t('Show thumbnails')}
+              onClick={toggleShowThumbnails}
+            />
 
-                  <FaKey
-                    style={{ fontSize: '1em', padding: '0 .2em', color: keyframesEnabled ? primaryTextColor : undefined }}
-                    role="button"
-                    title={t('Show keyframes')}
-                    onClick={toggleShowKeyframes}
-                  />
-                </>
-              )}
-            </>
+            <FaKey
+              style={{ fontSize: '1em', padding: '0 .2em', color: keyframesEnabled ? primaryTextColor : undefined }}
+              role="button"
+              title={t('Show keyframes')}
+              onClick={toggleShowKeyframes}
+            />
+          </>
+          )}
+        </>
+        )}
+      </div>
+
+      {/* B1 */}
+      <div style={{ display: 'flex', alignItems: 'center', columnGap: '.3em' }}>
+        <InvertCutModeButton invertCutSegments={invertCutSegments} setInvertCutSegments={setInvertCutSegments} />
+
+        <div style={{ display: 'flex', alignItems: 'center' }}>
+          <SimpleModeButton />
+
+          {simpleMode && (
+          <div role="button" onClick={toggleSimpleMode} style={{ fontSize: '.8em', marginLeft: '.2em' }}>{t('Toggle advanced view')}</div>
           )}
         </div>
 
-        <div style={{ flexGrow: 1 }} />
+        {isFileOpened && !simpleMode && (
+        <>
+          <div role="button" title={t('Zoom')} onClick={timelineToggleComfortZoom}>{Math.floor(zoom)}x</div>
 
+          <Select style={{ width: '4.5em' }} value={zoomOptions.includes(zoom) ? zoom.toString() : ''} title={t('Zoom')} onChange={withBlur((e) => setZoom(() => parseInt(e.target.value, 10)))}>
+            <option key="" value="" disabled>{t('Zoom')}</option>
+            {zoomOptions.map((val) => (
+              <option key={val} value={String(val)}>{t('Zoom')} {val}x</option>
+            ))}
+          </Select>
+
+          {/* shortcut: 目前用不到，先隱藏；確定不需要就整塊刪除 */}
+          <div ref={playbackRateRef} title={t('Playback rate')} style={{ display: 'none', color: 'var(--gray-11)', fontSize: '.7em' }}>{playbackRate.toFixed(1)}</div>
+
+          {/* shortcut: 目前用不到，先隱藏；確定不需要就整塊刪除 */}
+          <div style={{ display: 'none' }}>
+            <IoMdSpeedometer title={t('Change FPS')} style={{ fontSize: '1.3em', verticalAlign: 'middle' }} role="button" onClick={handleChangePlaybackRateClick} />
+
+            {detectedFps != null && (
+            <span title={t('Video FPS')} role="button" onClick={handleChangePlaybackRateClick} style={{ color: 'var(--gray-11)', fontSize: '.7em', marginLeft: '.3em' }}>{(detectedFps * outputPlaybackRate).toFixed(3)}</span>
+            )}
+          </div>
+        </>
+        )}
+
+        {/* shortcut: 目前用不到，先隱藏；確定不需要就整塊刪除 */}
+        {isFileOpened && !simpleMode && hasVideo && (
+        <div onClick={increaseRotation} role="button" style={{ display: 'none' }}>
+          <MdRotate90DegreesCcw
+            style={{ fontSize: '1.3em', verticalAlign: 'middle', color: isRotationSet ? primaryTextColor : undefined }}
+            title={`${t('Set output rotation. Current: ')} ${isRotationSet ? rotationStr : t('Don\'t modify')}`}
+          />
+          <span style={{ textAlign: 'right', display: 'inline-block', fontSize: '.8em', marginLeft: '.1em' }}>{isRotationSet && rotationStr}</span>
+        </div>
+        )}
+      </div>
+
+      {/* A2 */}
+      <div style={{ display: 'flex', alignItems: 'center', columnGap: '.3em', marginLeft: 'auto', marginRight: 'auto' }}>
         {!simpleMode && (
-          <>
-            <FaStepBackward
-              size={16}
-              style={{ flexShrink: 0 }}
-              title={t('Jump to start of video')}
-              role="button"
-              onClick={jumpTimelineStart}
-            />
+        <>
+          <FaStepBackward
+            size={16}
+            style={{ flexShrink: 0 }}
+            title={t('Jump to start of video')}
+            role="button"
+            onClick={jumpTimelineStart}
+          />
 
-            {renderJumpCutpointButton(-1)}
+          {renderJumpCutpointButton(-1)}
 
-            <SegmentCutpointButton currentCutSeg={currentCutSeg} side="start" Icon={FaStepBackward} onClick={jumpCutStart} title={t('Jump to current segment\'s start time')} style={{ marginRight: 5 }} />
-          </>
+          <SegmentCutpointButton currentCutSeg={currentCutSeg} side="start" Icon={FaStepBackward} onClick={jumpCutStart} title={t('Jump to current segment\'s start time')} style={{ marginRight: 5 }} />
+        </>
         )}
 
         <SetCutpointButton currentCutSeg={currentCutSegOrDefault} side="start" onClick={setCutStart} title={t('Start current segment at current time')} style={{ marginRight: 5 }} />
@@ -462,23 +509,23 @@ function BottomBar({
         {!simpleMode && <CutTimeInput disabled={!isFileOpened} darkMode={darkMode} currentCutSeg={currentCutSeg} startTimeOffset={startTimeOffset} seekAbs={seekAbs} cutTime={currentCutSeg?.start} setCutTime={setCutTime} isStart formatTimecode={formatTimecode} parseTimecode={parseTimecode} />}
 
         {keyframesEnabled && (
-          <IoMdKey
-            size={25}
-            role="button"
-            title={t('Seek previous keyframe')}
-            style={{ flexShrink: 0, marginRight: 2, transform: mirrorTransform, ...keyframeStyle }}
-            onClick={() => seekClosestKeyframe(-1)}
-          />
+        <IoMdKey
+          size={25}
+          role="button"
+          title={t('Seek previous keyframe')}
+          style={{ flexShrink: 0, marginRight: 2, transform: mirrorTransform, ...keyframeStyle }}
+          onClick={() => seekClosestKeyframe(-1)}
+        />
         )}
 
         {!simpleMode && (
-          <FaCaretLeft
-            style={{ flexShrink: 0, marginLeft: -6, marginRight: -4 }}
-            size={28}
-            role="button"
-            title={t('One frame back')}
-            onClick={() => shortStep(-1)}
-          />
+        <FaCaretLeft
+          style={{ flexShrink: 0, marginLeft: -6, marginRight: -4 }}
+          size={28}
+          role="button"
+          title={t('One frame back')}
+          onClick={() => shortStep(-1)}
+        />
         )}
 
         <div role="button" onClick={() => togglePlay()} style={{ ...playStyle, margin: '.1em .1em 0 .2em', background: primaryColor }}>
@@ -486,23 +533,23 @@ function BottomBar({
         </div>
 
         {!simpleMode && (
-          <FaCaretRight
-            style={{ flexShrink: 0, marginRight: -6, marginLeft: -4 }}
-            size={28}
-            role="button"
-            title={t('One frame forward')}
-            onClick={() => shortStep(1)}
-          />
+        <FaCaretRight
+          style={{ flexShrink: 0, marginRight: -6, marginLeft: -4 }}
+          size={28}
+          role="button"
+          title={t('One frame forward')}
+          onClick={() => shortStep(1)}
+        />
         )}
 
         {keyframesEnabled && (
-          <IoMdKey
-            style={{ flexShrink: 0, marginLeft: 2, ...keyframeStyle }}
-            size={25}
-            role="button"
-            title={t('Seek next keyframe')}
-            onClick={() => seekClosestKeyframe(1)}
-          />
+        <IoMdKey
+          style={{ flexShrink: 0, marginLeft: 2, ...keyframeStyle }}
+          size={25}
+          role="button"
+          title={t('Seek next keyframe')}
+          onClick={() => seekClosestKeyframe(1)}
+        />
         )}
 
         {!simpleMode && <CutTimeInput disabled={!isFileOpened} darkMode={darkMode} currentCutSeg={currentCutSeg} startTimeOffset={startTimeOffset} seekAbs={seekAbs} cutTime={currentCutSeg?.end} setCutTime={setCutTime} formatTimecode={formatTimecode} parseTimecode={parseTimecode} />}
@@ -510,110 +557,59 @@ function BottomBar({
         <SetCutpointButton currentCutSeg={currentCutSeg} side="end" onClick={setCutEnd} title={t('End current segment at current time')} style={{ marginLeft: 5 }} />
 
         {!simpleMode && (
-          <>
-            <SegmentCutpointButton currentCutSeg={currentCutSeg} side="end" Icon={FaStepForward} onClick={jumpCutEnd} title={t('Jump to current segment\'s end time')} style={{ marginLeft: 5 }} />
+        <>
+          <SegmentCutpointButton currentCutSeg={currentCutSeg} side="end" Icon={FaStepForward} onClick={jumpCutEnd} title={t('Jump to current segment\'s end time')} style={{ marginLeft: 5 }} />
 
-            {renderJumpCutpointButton(1)}
+          {renderJumpCutpointButton(1)}
 
-            <FaStepForward
-              size={16}
-              style={{ flexShrink: 0 }}
-              title={t('Jump to end of video')}
-              role="button"
-              onClick={jumpTimelineEnd}
-            />
-          </>
+          <FaStepForward
+            size={16}
+            style={{ flexShrink: 0 }}
+            title={t('Jump to end of video')}
+            role="button"
+            onClick={jumpTimelineEnd}
+          />
+        </>
         )}
-
-        <div style={{ flexGrow: 1 }} />
-
-        <div style={{ flexBasis: leftRightWidth }} />
       </div>
 
-      <div
-        className="no-user-select"
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '.1em .3em', gap: '.5em', height: '2em' }}
-      >
-        <InvertCutModeButton invertCutSegments={invertCutSegments} setInvertCutSegments={setInvertCutSegments} />
-
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          <SimpleModeButton />
-
-          {simpleMode && (
-            <div role="button" onClick={toggleSimpleMode} style={{ fontSize: '.8em', marginLeft: '.2em' }}>{t('Toggle advanced view')}</div>
-          )}
-        </div>
-
-        {isFileOpened && !simpleMode && (
-          <>
-            <div role="button" title={t('Zoom')} onClick={timelineToggleComfortZoom}>{Math.floor(zoom)}x</div>
-
-            <Select style={{ width: '4.5em' }} value={zoomOptions.includes(zoom) ? zoom.toString() : ''} title={t('Zoom')} onChange={withBlur((e) => setZoom(() => parseInt(e.target.value, 10)))}>
-              <option key="" value="" disabled>{t('Zoom')}</option>
-              {zoomOptions.map((val) => (
-                <option key={val} value={String(val)}>{t('Zoom')} {val}x</option>
-              ))}
-            </Select>
-
-            <div ref={playbackRateRef} title={t('Playback rate')} style={{ color: 'var(--gray-11)', fontSize: '.7em' }}>{playbackRate.toFixed(1)}</div>
-
-            <div>
-              <IoMdSpeedometer title={t('Change FPS')} style={{ fontSize: '1.3em', verticalAlign: 'middle' }} role="button" onClick={handleChangePlaybackRateClick} />
-
-              {detectedFps != null && (
-                <span title={t('Video FPS')} role="button" onClick={handleChangePlaybackRateClick} style={{ color: 'var(--gray-11)', fontSize: '.7em', marginLeft: '.3em' }}>{(detectedFps * outputPlaybackRate).toFixed(3)}</span>
-              )}
-            </div>
-          </>
-        )}
-
-        {isFileOpened && !simpleMode && hasVideo && (
-          <div onClick={increaseRotation} role="button">
-            <MdRotate90DegreesCcw
-              style={{ fontSize: '1.3em', verticalAlign: 'middle', color: isRotationSet ? primaryTextColor : undefined }}
-              title={`${t('Set output rotation. Current: ')} ${isRotationSet ? rotationStr : t('Don\'t modify')}`}
-            />
-            <span style={{ textAlign: 'right', display: 'inline-block', fontSize: '.8em', marginLeft: '.1em' }}>{isRotationSet && rotationStr}</span>
-          </div>
-        )}
-
-        <div style={{ flexGrow: 1 }} />
-
+      {/* B2 */}
+      <div style={{ display: 'flex', alignItems: 'center', columnGap: '.3em' }}>
         {!simpleMode && isFileOpened && (
-          <FaTrashAlt
-            title={t('Close file and clean up')}
-            style={{ fontSize: '1em', color: dangerColor }}
-            onClick={cleanupFilesDialog}
-            role="button"
-          />
+        <FaTrashAlt
+          title={t('Close file and clean up')}
+          style={{ fontSize: '1em', color: dangerColor }}
+          onClick={cleanupFilesDialog}
+          role="button"
+        />
         )}
 
         {hasVideo && (
-          <div>
-            <IoIosCamera
-              role="button"
-              style={{ fontSize: '1.9em', verticalAlign: 'middle' }}
-              title={t('Capture frame')}
-              onClick={captureSnapshot}
-            />
+        <div style={{ display: 'none' }}>
+          <IoIosCamera
+            role="button"
+            style={{ fontSize: '1.9em', verticalAlign: 'middle' }}
+            title={t('Capture frame')}
+            onClick={captureSnapshot}
+          />
 
-            {!simpleMode && <CaptureFormatButton style={{ width: '3.7em', textAlign: 'center', marginLeft: '.1em' }} />}
-          </div>
+          {!simpleMode && <CaptureFormatButton style={{ width: '3.7em', textAlign: 'center', marginLeft: '.1em' }} />}
+        </div>
         )}
 
         {isFileOpened && (
-          <div role="button" onClick={toggleLoopSelectedSegments} title={t('Play selected segments in order')} style={loopSelectedSegmentsButtonStyle}>
-            <PlayPauseMode />
-          </div>
+        <div role="button" onClick={toggleLoopSelectedSegments} title={t('Play selected segments in order')} style={{ ...loopSelectedSegmentsButtonStyle, display: 'none' }}>
+          <PlayPauseMode />
+        </div>
         )}
 
-        {(!simpleMode || !exportConfirmEnabled) && <ToggleExportConfirm style={{ marginLeft: '.4em' }} />}
+        {(!simpleMode || !exportConfirmEnabled) && <ToggleExportConfirm style={{ display: 'none', marginLeft: '.4em' }} />}
 
         {isFileOpened && (
-          <ExportButton segmentsToExport={segmentsToExport} areWeCutting={areWeCutting} onClick={withBlur(onExportPress)} />
+        <ExportButton segmentsToExport={segmentsToExport} areWeCutting={areWeCutting} onClick={withBlur(onExportPress)} />
         )}
       </div>
-    </>
+    </div>
   );
 }
 

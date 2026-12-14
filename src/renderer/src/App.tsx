@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactEventHandler, FocusEventHandler, DragEventHandler } from 'react';
+import type { CSSProperties, ReactEventHandler, FocusEventHandler, DragEventHandler, MouseEvent as ReactMouseEvent } from 'react';
 import { memo, useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { FaRegTimesCircle } from 'react-icons/fa';
 import { MdRotate90DegreesCcw } from 'react-icons/md';
@@ -1912,29 +1912,50 @@ function App() {
 
   const [isFullscreenVideo, setIsFullscreenVideo] = useState(false);
   const [showFullscreenBottom, setShowFullscreenBottom] = useState(true);
+  const [fsLeftBar, setFsLeftBar] = useState(false);
+  const [fsRightBar, setFsRightBar] = useState(false);
   const fullscreenHideTimeout = useRef<number>();
+  const fsLeftBarTimeout = useRef<number>();
+  const fsRightBarTimeout = useRef<number>();
 
   useEffect(() => {
-    if (!screenfull.isEnabled) return undefined;
-    const onChange = () => {
-      setIsFullscreenVideo(screenfull.isFullscreen);
+    // Electron 不會在元素全螢幕時派發 fullscreenchange，改用輪詢
+    let prev = false;
+    const sync = () => {
+      const isFs = screenfull.isFullscreen;
+      if (isFs === prev) return;
+      prev = isFs;
+      setIsFullscreenVideo(isFs);
       clearTimeout(fullscreenHideTimeout.current);
+      clearTimeout(fsLeftBarTimeout.current);
+      clearTimeout(fsRightBarTimeout.current);
       setShowFullscreenBottom(true);
-      if (screenfull.isFullscreen) {
+      setFsLeftBar(false);
+      setFsRightBar(false);
+      if (isFs) {
         fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 3000);
       }
     };
-    screenfull.on('change', onChange);
+    const interval = window.setInterval(sync, 400);
     return () => {
-      screenfull.off('change', onChange);
+      window.clearInterval(interval);
     };
   }, []);
 
-  const onAppMouseMove = useCallback(() => {
+  const onAppMouseMove = useCallback((e: ReactMouseEvent) => {
     if (!isFullscreenVideo) return;
+
     setShowFullscreenBottom(true);
     clearTimeout(fullscreenHideTimeout.current);
     fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 3000);
+
+    clearTimeout(fsLeftBarTimeout.current);
+    if (e.clientX < leftBarWidth + 20) setFsLeftBar(true);
+    else fsLeftBarTimeout.current = window.setTimeout(() => setFsLeftBar(false), 3000);
+
+    clearTimeout(fsRightBarTimeout.current);
+    if (e.clientX > window.innerWidth - rightBarWidth - 20) setFsRightBar(true);
+    else fsRightBarTimeout.current = window.setTimeout(() => setFsRightBar(false), 3000);
   }, [isFullscreenVideo]);
 
   const onEditSegmentTags = useCallback((index: number) => {
@@ -2467,24 +2488,26 @@ function App() {
                 />
               )}
 
-              <div style={{ flexGrow: 1, display: 'flex', overflowY: 'hidden' }}>
-                <AnimatePresence>
-                  {showLeftBar && !isFullscreenVideo && (
-                    <BatchFilesList
-                      selectedBatchFiles={selectedBatchFiles}
-                      filePath={filePath}
-                      width={leftBarWidth}
-                      batchFiles={batchFiles}
-                      setBatchFiles={setBatchFiles}
-                      onBatchFileSelect={onBatchFileSelect}
-                      batchListRemoveFile={batchListRemoveFile}
-                      closeBatch={closeBatch}
-                      onMergeFilesClick={concatBatch}
-                      onBatchConvertToSupportedFormatClick={convertFormatBatch}
-                      onDrop={handleBatchFilesDrop}
-                    />
-                  )}
-                </AnimatePresence>
+              <div style={{ flexGrow: 1, display: 'flex', overflowY: 'hidden', position: 'relative' }}>
+                <div style={isFullscreenVideo ? { position: 'absolute', left: 0, top: 0, bottom: 0, zIndex: 20, opacity: 0.9, display: 'flex' } : { display: 'contents' }}>
+                  <AnimatePresence>
+                    {showLeftBar && (!isFullscreenVideo || fsLeftBar) && (
+                      <BatchFilesList
+                        selectedBatchFiles={selectedBatchFiles}
+                        filePath={filePath}
+                        width={leftBarWidth}
+                        batchFiles={batchFiles}
+                        setBatchFiles={setBatchFiles}
+                        onBatchFileSelect={onBatchFileSelect}
+                        batchListRemoveFile={batchListRemoveFile}
+                        closeBatch={closeBatch}
+                        onMergeFilesClick={concatBatch}
+                        onBatchConvertToSupportedFormatClick={convertFormatBatch}
+                        onDrop={handleBatchFilesDrop}
+                      />
+                    )}
+                  </AnimatePresence>
+                </div>
 
                 {/* Middle part (also shown in fullscreen): */}
                 <div style={{ position: 'relative', flexGrow: 1, overflow: 'hidden' }} ref={videoContainerRef}>
@@ -2558,52 +2581,54 @@ function App() {
                   )}
                 </div>
 
-                <AnimatePresence>
-                  {showRightBar && isFileOpened && filePath != null && !isFullscreenVideo && (
-                    <SegmentList
-                      width={rightBarWidth}
-                      currentSegIndex={currentSegIndexSafe}
-                      cutSegments={cutSegments}
-                      inverseCutSegments={inverseCutSegments}
-                      getFrameCount={getFrameCount}
-                      formatTimecode={formatTimecode}
-                      onSegClick={setCurrentSegIndex}
-                      updateSegOrder={updateSegOrder}
-                      updateSegOrders={updateSegOrders}
-                      onLabelSegment={labelSegment}
-                      currentCutSeg={currentCutSeg}
-                      firstSegmentAtCursor={firstSegmentAtCursor}
-                      addSegment={addSegment}
-                      onDuplicateSegmentClick={duplicateSegment}
-                      removeSegment={removeSegment}
-                      onRemoveSelected={removeSelectedSegments}
-                      toggleSegmentsList={toggleSegmentsList}
-                      splitCurrentSegment={splitCurrentSegment}
-                      selectedSegments={segmentsOrInverse.selected}
-                      onSelectSingleSegment={selectOnlySegment}
-                      onToggleSegmentSelected={toggleSegmentSelected}
-                      onDeselectAllSegments={deselectAllSegments}
-                      onSelectAllSegments={selectAllSegments}
-                      onInvertSelectedSegments={invertSelectedSegments}
-                      onExtractSegmentsFramesAsImages={extractSegmentsFramesAsImages}
-                      onExtractSelectedSegmentsFramesAsImages={extractSelectedSegmentsFramesAsImages}
-                      jumpSegStart={jumpSegStart}
-                      jumpSegEnd={jumpSegEnd}
-                      onSelectSegmentsByLabel={selectSegmentsByLabel}
-                      onSelectSegmentsByExpr={selectSegmentsByExpr}
-                      onSelectAllMarkers={selectAllMarkers}
-                      onMutateSegmentsByExpr={mutateSegmentsByExpr}
-                      onLabelSelectedSegments={labelSelectedSegments}
-                      updateSegAtIndex={updateSegAtIndex}
-                      editingSegmentTags={editingSegmentTags}
-                      editingSegmentTagsSegmentIndex={editingSegmentTagsSegmentIndex}
-                      setEditingSegmentTags={setEditingSegmentTags}
-                      setEditingSegmentTagsSegmentIndex={setEditingSegmentTagsSegmentIndex}
-                      onEditSegmentTags={onEditSegmentTags}
-                      getSegEstimatedSize={getSegEstimatedSize}
-                    />
-                  )}
-                </AnimatePresence>
+                <div style={isFullscreenVideo ? { position: 'absolute', right: 0, top: 0, bottom: 0, zIndex: 20, opacity: 0.9, display: 'flex' } : { display: 'contents' }}>
+                  <AnimatePresence>
+                    {showRightBar && isFileOpened && filePath != null && (!isFullscreenVideo || fsRightBar) && (
+                      <SegmentList
+                        width={rightBarWidth}
+                        currentSegIndex={currentSegIndexSafe}
+                        cutSegments={cutSegments}
+                        inverseCutSegments={inverseCutSegments}
+                        getFrameCount={getFrameCount}
+                        formatTimecode={formatTimecode}
+                        onSegClick={setCurrentSegIndex}
+                        updateSegOrder={updateSegOrder}
+                        updateSegOrders={updateSegOrders}
+                        onLabelSegment={labelSegment}
+                        currentCutSeg={currentCutSeg}
+                        firstSegmentAtCursor={firstSegmentAtCursor}
+                        addSegment={addSegment}
+                        onDuplicateSegmentClick={duplicateSegment}
+                        removeSegment={removeSegment}
+                        onRemoveSelected={removeSelectedSegments}
+                        toggleSegmentsList={toggleSegmentsList}
+                        splitCurrentSegment={splitCurrentSegment}
+                        selectedSegments={segmentsOrInverse.selected}
+                        onSelectSingleSegment={selectOnlySegment}
+                        onToggleSegmentSelected={toggleSegmentSelected}
+                        onDeselectAllSegments={deselectAllSegments}
+                        onSelectAllSegments={selectAllSegments}
+                        onInvertSelectedSegments={invertSelectedSegments}
+                        onExtractSegmentsFramesAsImages={extractSegmentsFramesAsImages}
+                        onExtractSelectedSegmentsFramesAsImages={extractSelectedSegmentsFramesAsImages}
+                        jumpSegStart={jumpSegStart}
+                        jumpSegEnd={jumpSegEnd}
+                        onSelectSegmentsByLabel={selectSegmentsByLabel}
+                        onSelectSegmentsByExpr={selectSegmentsByExpr}
+                        onSelectAllMarkers={selectAllMarkers}
+                        onMutateSegmentsByExpr={mutateSegmentsByExpr}
+                        onLabelSelectedSegments={labelSelectedSegments}
+                        updateSegAtIndex={updateSegAtIndex}
+                        editingSegmentTags={editingSegmentTags}
+                        editingSegmentTagsSegmentIndex={editingSegmentTagsSegmentIndex}
+                        setEditingSegmentTags={setEditingSegmentTags}
+                        setEditingSegmentTagsSegmentIndex={setEditingSegmentTagsSegmentIndex}
+                        onEditSegmentTags={onEditSegmentTags}
+                        getSegEstimatedSize={getSegEstimatedSize}
+                      />
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
 
               <div

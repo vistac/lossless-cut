@@ -606,7 +606,7 @@ function BottomBar({
         {(!simpleMode || !exportConfirmEnabled) && <ToggleExportConfirm style={{ display: 'none', marginLeft: '.4em' }} />}
 
         {isFileOpened && (
-        <ExportButton segmentsToExport={segmentsToExport} areWeCutting={areWeCutting} onClick={withBlur(onExportPress)} />
+        <ExportButton style={{ marginLeft: '.8em' }} segmentsToExport={segmentsToExport} areWeCutting={areWeCutting} onClick={withBlur(onExportPress)} />
         )}
       </div>
     </div>

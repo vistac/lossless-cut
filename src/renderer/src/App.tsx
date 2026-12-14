@@ -1902,16 +1902,40 @@ function App() {
       return;
     }
     try {
-      if (videoRef.current == null) {
-        console.warn('No video tag to full screen');
-        return;
-      }
-      invariant(videoContainerRef.current != null);
-      await screenfull.toggle(videoContainerRef.current, { navigationUI: 'hide' });
+      const appRoot = document.getElementById('app-root');
+      if (appRoot == null) return;
+      await screenfull.toggle(appRoot, { navigationUI: 'hide' });
     } catch (err) {
       console.error('Failed to toggle fullscreen', err);
     }
-  }, [videoContainerRef, videoRef]);
+  }, []);
+
+  const [isFullscreenVideo, setIsFullscreenVideo] = useState(false);
+  const [showFullscreenBottom, setShowFullscreenBottom] = useState(true);
+  const fullscreenHideTimeout = useRef<number>();
+
+  useEffect(() => {
+    if (!screenfull.isEnabled) return undefined;
+    const onChange = () => {
+      setIsFullscreenVideo(screenfull.isFullscreen);
+      clearTimeout(fullscreenHideTimeout.current);
+      setShowFullscreenBottom(true);
+      if (screenfull.isFullscreen) {
+        fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 3000);
+      }
+    };
+    screenfull.on('change', onChange);
+    return () => {
+      screenfull.off('change', onChange);
+    };
+  }, []);
+
+  const onAppMouseMove = useCallback(() => {
+    if (!isFullscreenVideo) return;
+    setShowFullscreenBottom(true);
+    clearTimeout(fullscreenHideTimeout.current);
+    fullscreenHideTimeout.current = window.setTimeout(() => setShowFullscreenBottom(false), 3000);
+  }, [isFullscreenVideo]);
 
   const onEditSegmentTags = useCallback((index: number) => {
     setEditingSegmentTagsSegmentIndex(index);
@@ -2423,27 +2447,29 @@ function App() {
       <AppContext.Provider value={appContext}>
         <SegColorsContext.Provider value={segColorsContext}>
           <UserSettingsContext.Provider value={userSettingsContext}>
-            <div className={rootClass} style={rootStyle} id="app-root">
-              <TopMenu
-                filePath={filePath}
-                fileFormat={fileFormat}
-                changeEnabledStreamsFilter={changeEnabledStreamsFilter}
-                applyEnabledStreamsFilter={applyEnabledStreamsFilter}
-                enabledStreamsFilter={enabledStreamsFilter}
-                clearOutDir={clearOutDir}
-                isCustomFormatSelected={isCustomFormatSelected}
-                renderOutFmt={renderOutFmt}
-                toggleSettings={toggleSettings}
-                numStreamsToCopy={numStreamsToCopy}
-                numStreamsTotal={numStreamsTotal}
-                setStreamsSelectorShown={setStreamsSelectorShown}
-                selectedSegments={segmentsOrInverse.selected}
-                toggleDarkMode={toggleDarkMode}
-              />
+            <div className={rootClass} style={rootStyle} id="app-root" onMouseMove={onAppMouseMove}>
+              {!isFullscreenVideo && (
+                <TopMenu
+                  filePath={filePath}
+                  fileFormat={fileFormat}
+                  changeEnabledStreamsFilter={changeEnabledStreamsFilter}
+                  applyEnabledStreamsFilter={applyEnabledStreamsFilter}
+                  enabledStreamsFilter={enabledStreamsFilter}
+                  clearOutDir={clearOutDir}
+                  isCustomFormatSelected={isCustomFormatSelected}
+                  renderOutFmt={renderOutFmt}
+                  toggleSettings={toggleSettings}
+                  numStreamsToCopy={numStreamsToCopy}
+                  numStreamsTotal={numStreamsTotal}
+                  setStreamsSelectorShown={setStreamsSelectorShown}
+                  selectedSegments={segmentsOrInverse.selected}
+                  toggleDarkMode={toggleDarkMode}
+                />
+              )}
 
               <div style={{ flexGrow: 1, display: 'flex', overflowY: 'hidden' }}>
                 <AnimatePresence>
-                  {showLeftBar && (
+                  {showLeftBar && !isFullscreenVideo && (
                     <BatchFilesList
                       selectedBatchFiles={selectedBatchFiles}
                       filePath={filePath}
@@ -2533,7 +2559,7 @@ function App() {
                 </div>
 
                 <AnimatePresence>
-                  {showRightBar && isFileOpened && filePath != null && (
+                  {showRightBar && isFileOpened && filePath != null && !isFullscreenVideo && (
                     <SegmentList
                       width={rightBarWidth}
                       currentSegIndex={currentSegIndexSafe}
@@ -2580,7 +2606,23 @@ function App() {
                 </AnimatePresence>
               </div>
 
-              <div className="no-user-select" style={bottomStyle}>
+              <div
+                className="no-user-select"
+                style={{
+                  ...bottomStyle,
+                  ...(isFullscreenVideo && {
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: 10,
+                    background: 'rgba(0,0,0,.5)',
+                    transition: 'opacity .3s',
+                    opacity: showFullscreenBottom ? 1 : 0,
+                    pointerEvents: showFullscreenBottom ? undefined : 'none',
+                  }),
+                }}
+              >
                 <Timeline
                   shouldShowKeyframes={shouldShowKeyframes}
                   waveforms={waveforms}

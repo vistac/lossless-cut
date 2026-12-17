@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { MdRotate90DegreesCcw } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
 import { IoIosCamera, IoMdKey, IoMdSpeedometer } from 'react-icons/io';
-import { FaYinYang, FaTrashAlt, FaStepBackward, FaStepForward, FaCaretLeft, FaCaretRight, FaPause, FaPlay, FaImages, FaKey, FaPlus, FaMinus } from 'react-icons/fa';
+import { FaYinYang, FaStepBackward, FaStepForward, FaCaretLeft, FaCaretRight, FaPause, FaPlay, FaImages, FaKey, FaPlus, FaMinus } from 'react-icons/fa';
 import { AiOutlineSplitCells } from 'react-icons/ai';
 import { GiSoundWaves } from 'react-icons/gi';
 // import useTraceUpdate from 'use-trace-update';
@@ -621,12 +621,22 @@ function BottomBar({
         )}
 
         {!simpleMode && isFileOpened && (
-        <FaTrashAlt
+        <svg
+          width={24}
+          height={24}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
           title={t('Close file and clean up')}
-          style={{ fontSize: '1em', color: dangerColor }}
+          style={{ ...buttonBaseStyle, background: currentSegColor }}
           onClick={cleanupFilesDialog}
           role="button"
-        />
+        >
+          <path d="M6 6v13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6M4 6h16M8 6V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1m-6 6l4 4m0-4l-4 4" />
+        </svg>
         )}
 
         {hasVideo && (

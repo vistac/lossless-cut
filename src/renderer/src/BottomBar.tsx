@@ -4,7 +4,8 @@ import { motion } from 'motion/react';
 import { MdRotate90DegreesCcw } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
 import { IoIosCamera, IoMdKey, IoMdSpeedometer } from 'react-icons/io';
-import { FaYinYang, FaTrashAlt, FaStepBackward, FaStepForward, FaCaretLeft, FaCaretRight, FaPause, FaPlay, FaImages, FaKey } from 'react-icons/fa';
+import { FaYinYang, FaTrashAlt, FaStepBackward, FaStepForward, FaCaretLeft, FaCaretRight, FaPause, FaPlay, FaImages, FaKey, FaPlus, FaMinus } from 'react-icons/fa';
+import { AiOutlineSplitCells } from 'react-icons/ai';
 import { GiSoundWaves } from 'react-icons/gi';
 // import useTraceUpdate from 'use-trace-update';
 import invariant from 'tiny-invariant';
@@ -26,6 +27,7 @@ import { isExactDurationMatch } from './util/duration';
 import useUserSettings from './hooks/useUserSettings';
 import { askForPlaybackRate, checkAppPath } from './dialogs';
 import type { FormatTimecode, ParseTimecode, PlaybackMode, SegmentColorIndex, SegmentToExport, StateSegment } from './types';
+import type { UseSegments } from './hooks/useSegments';
 import type { WaveformMode } from '../../common/types';
 import type { Frame } from './ffmpeg';
 
@@ -33,6 +35,11 @@ const { clipboard } = window.require('electron');
 
 
 const zoomOptions = Array.from({ length: 13 }).fill(undefined).map((_unused, z) => 2 ** z);
+
+const buttonBaseStyle: CSSProperties = {
+  margin: '0 3px', borderRadius: 3, color: 'white', cursor: 'pointer', userSelect: 'none',
+};
+const disabledButtonStyle = { color: 'var(--gray-10)', backgroundColor: 'var(--gray-6)' };
 
 // eslint-disable-next-line react/display-name
 const InvertCutModeButton = memo(({ invertCutSegments, setInvertCutSegments }: { invertCutSegments: boolean, setInvertCutSegments: Dispatch<SetStateAction<boolean>> }) => {
@@ -259,6 +266,7 @@ function BottomBar({
   outputPlaybackRate, setOutputPlaybackRate,
   formatTimecode, parseTimecode, playbackRate,
   currentFrame, playbackMode,
+  addSegment, removeSegment, splitCurrentSegment, firstSegmentAtCursor,
 }: {
   zoom: number,
   setZoom: (fn: (z: number) => number) => void,
@@ -308,9 +316,18 @@ function BottomBar({
   playbackRate: number,
   currentFrame: Frame | undefined,
   playbackMode: PlaybackMode | undefined,
+  addSegment: UseSegments['addSegment'],
+  removeSegment: UseSegments['removeSegment'],
+  splitCurrentSegment: UseSegments['splitCurrentSegment'],
+  firstSegmentAtCursor: StateSegment | undefined,
 }) {
   const { t } = useTranslation();
-  const { getSegColor } = useSegColors();
+  const { getSegColor, nextSegColorIndex } = useSegColors();
+
+  const getButtonColor = useCallback((seg: SegmentColorIndex | undefined, next?: boolean) => getSegColor(seg ? { segColorIndex: next ? seg.segColorIndex + 1 : seg.segColorIndex } : undefined).desaturate(0.3).lightness(darkMode ? 45 : 55).string(), [darkMode, getSegColor]);
+  const currentSegColor = useMemo(() => getButtonColor(currentCutSeg), [currentCutSeg, getButtonColor]);
+  const segAtCursorColor = useMemo(() => getButtonColor(firstSegmentAtCursor), [getButtonColor, firstSegmentAtCursor]);
+  const nextSegmentColor = useMemo(() => getButtonColor({ segColorIndex: nextSegColorIndex }, false), [getButtonColor, nextSegColorIndex]);
 
   const playStyle = useMemo<CSSProperties>(() => ({
     paddingLeft: playing ? 0 : '.1em',
@@ -575,6 +592,34 @@ function BottomBar({
 
       {/* B2 */}
       <div style={{ display: 'flex', alignItems: 'center', columnGap: '.3em' }}>
+        {isFileOpened && (
+        <>
+          <FaPlus
+            size={24}
+            style={{ ...buttonBaseStyle, background: nextSegmentColor }}
+            role="button"
+            title={t('Add segment')}
+            onClick={addSegment}
+          />
+
+          <FaMinus
+            size={24}
+            style={{ ...buttonBaseStyle, ...(cutSegments.length > 0 ? { backgroundColor: currentSegColor } : disabledButtonStyle) }}
+            role="button"
+            title={t('Remove cutpoint from segment {{segmentNumber}}', { segmentNumber: currentSegIndexSafe + 1 })}
+            onClick={() => removeSegment(currentSegIndexSafe)}
+          />
+
+          <AiOutlineSplitCells
+            size={22}
+            title={t('Split segment at cursor')}
+            role="button"
+            style={{ ...buttonBaseStyle, padding: 1, ...(firstSegmentAtCursor ? { backgroundColor: segAtCursorColor } : disabledButtonStyle) }}
+            onClick={splitCurrentSegment}
+          />
+        </>
+        )}
+
         {!simpleMode && isFileOpened && (
         <FaTrashAlt
           title={t('Close file and clean up')}

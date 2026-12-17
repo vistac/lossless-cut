@@ -2805,6 +2805,10 @@ function App() {
                   playbackRate={playbackRate}
                   currentFrame={currentFrame}
                   playbackMode={playbackMode}
+                  addSegment={addSegment}
+                  removeSegment={removeSegment}
+                  splitCurrentSegment={splitCurrentSegment}
+                  firstSegmentAtCursor={firstSegmentAtCursor}
                 />
               </div>
 
